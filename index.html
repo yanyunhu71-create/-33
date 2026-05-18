@@ -1,0 +1,302 @@
+<html lang="zh-CN"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🌈 韩语单词自测系统 (增强导入版) 🌈</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        :root {
+            --accent-color: #FF8A80;
+            --box-bg: rgba(255, 255, 255, 0.92);
+            --font-main: "PingFang SC", "Microsoft YaHei", "Malgun Gothic", sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-weight: bold !important;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0; padding: 0; min-height: 100vh;
+            background: url('背景.jpg') no-repeat center center fixed;
+            background-size: cover;
+            font-family: var(--font-main);
+            display: flex; flex-direction: column;
+        }
+
+        /* 导航栏 */
+        .header-nav {
+            background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(15px);
+            padding: 10px;
+            display: flex; justify-content: center; gap: 8px;
+            flex-wrap: wrap; z-index: 100;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        button {
+            border: none; border-radius: 12px; padding: 10px 16px;
+            cursor: pointer; transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            font-size: 14px; display: flex; align-items: center; gap: 5px;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.15);
+        }
+        button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.1); }
+
+        .btn-import { background: #FFEB3B; color: #856404; }
+        .btn-view { background: #B3E5FC; color: #01579B; }
+        .btn-export { background: #E1BEE7; color: #4A148C; }
+        .btn-start { background: #C8E6C9; color: #1B5E20; font-size: 18px; }
+        .btn-reset { background: #FFCCBC; color: #BF360C; font-size: 18px; }
+
+        /* 主区域 */
+        .game-main { flex: 1; padding: 15px; display: flex; justify-content: center; align-items: flex-start; }
+
+        .review-card {
+            width: 100%; max-width: 900px; background: var(--box-bg);
+            border-radius: 25px; border: 5px solid white;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            padding: 15px; position: relative;
+            display: flex; flex-direction: column; gap: 12px;
+        }
+
+        .status-bar { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; border-bottom: 2px dashed #eee; }
+        .user-label { font-size: 16px; color: #555; }
+        .stats-info { font-size: 15px; color: #333; }
+
+        .word-grid-area { display: grid; grid-template-columns: 1fr; gap: 15px; }
+        @media (min-width: 768px) { .word-grid-area { grid-template-columns: 1fr 1fr; } }
+
+        .grid-container { display: flex; flex-direction: column; gap: 8px; }
+        .label { text-align: center; color: #888; font-size: 11px; margin: 0; }
+
+        .word-pool {
+            background: rgba(255,255,255,0.5); border-radius: 18px;
+            padding: 10px; min-height: 250px;
+            display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start;
+        }
+
+        .word-item {
+            padding: 10px 14px; background: white; border-radius: 12px;
+            cursor: pointer; user-select: none; font-size: 17px;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.05);
+            border: 3px solid transparent; transition: all 0.25s;
+        }
+
+        .selected { transform: scale(1.12); border-color: #FFD600; animation: pulse 0.8s infinite; z-index: 10; }
+        @keyframes pulse { 50% { opacity: 0.7; } }
+        .wrong { background: #FF5252 !important; color: white !important; animation: shake 0.4s; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+        .correct { transform: scale(0); opacity: 0; pointer-events: none; }
+
+        .success-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(129, 199, 132, 0.96); border-radius: 20px;
+            display: none; flex-direction: column; justify-content: center; align-items: center;
+            color: white; font-size: 26px; z-index: 50; text-align: center; padding: 20px;
+        }
+
+        .footer-btns { padding: 10px 0 30px 0; display: flex; justify-content: center; gap: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="header-nav">
+    <button class="btn-import" onclick="triggerFileInput()">📂 导入词汇 (Excel)</button>
+    <input type="file" id="excelFile" style="display:none" accept=".xlsx, .xls">
+    <button class="btn-view" onclick="showVocab()">📋 词库预览</button>
+    <button class="btn-export" onclick="exportStaticHTML()">💾 导出当前版</button>
+</div>
+
+<div class="game-main">
+    <div class="review-card">
+        <div class="status-bar">
+            <div class="user-label">📝 我的复习进度</div>
+            <div class="stats-info">🏆 分数: <span id="score">0</span> | ⏱️ 用时: <span id="time">0</span>s</div>
+        </div>
+        <div class="word-grid-area">
+            <div class="grid-container">
+                <p class="label">🇰🇷 KOREAN</p>
+                <div class="word-pool" id="kr-pool"><div class="word-item" style="background-color: rgb(255, 249, 196);">무엇, 무슨</div><div class="word-item" style="background-color: rgb(225, 245, 254);">~라고 부르다</div><div class="word-item" style="background-color: rgb(255, 243, 224);">안녕하세요.</div><div class="word-item" style="background-color: rgb(243, 229, 245);">사람</div><div class="word-item" style="background-color: rgb(255, 243, 224);">어느</div><div class="word-item" style="background-color: rgb(241, 248, 233);">한국 사람</div><div class="word-item" style="background-color: rgb(224, 242, 241);">고마워요.</div><div class="word-item" style="background-color: rgb(224, 242, 241);">괜찮아요.</div><div class="word-item" style="background-color: rgb(255, 249, 196);">안녕!</div><div class="word-item" style="background-color: rgb(255, 243, 224);">잘 가,또 만나</div><div class="word-item" style="background-color: rgb(241, 248, 233);">이름</div><div class="word-item" style="background-color: rgb(241, 248, 233);">아니요</div><div class="word-item" style="background-color: rgb(225, 245, 254);">①좋②안녕하다다</div><div class="word-item" style="background-color: rgb(255, 249, 196);">~이다</div><div class="word-item" style="background-color: rgb(255, 243, 224);">다음 주에 만나요</div><div class="word-item" style="background-color: rgb(255, 243, 224);">미안해요.</div><div class="word-item" style="background-color: rgb(255, 249, 196);">당신,(‘你’의 존칭어)</div><div class="word-item" style="background-color: rgb(241, 248, 233);">사양하다</div><div class="word-item" style="background-color: rgb(255, 249, 196);">만나다</div><div class="word-item" style="background-color: rgb(241, 248, 233);">한국</div><div class="word-item" style="background-color: rgb(225, 245, 254);">bye-bye</div><div class="word-item" style="background-color: rgb(255, 249, 196);">너,당신</div><div class="word-item" style="background-color: rgb(241, 248, 233);">천만에요.</div><div class="word-item" style="background-color: rgb(225, 245, 254);">천만에요.</div><div class="word-item" style="background-color: rgb(255, 243, 224);">나라</div></div>
+            </div>
+            <div class="grid-container">
+                <p class="label">🇨🇳 CHINESE</p>
+                <div class="word-pool" id="cn-pool"><div class="word-item" style="background-color: rgb(243, 229, 245);">哪</div><div class="word-item" style="background-color: rgb(241, 248, 233);">名字</div><div class="word-item" style="background-color: rgb(255, 249, 196);">客气</div><div class="word-item" style="background-color: rgb(255, 249, 196);">不客气</div><div class="word-item" style="background-color: rgb(241, 248, 233);">没关系。</div><div class="word-item" style="background-color: rgb(255, 243, 224);">韩国</div><div class="word-item" style="background-color: rgb(243, 229, 245);">您好!</div><div class="word-item" style="background-color: rgb(255, 249, 196);">见</div><div class="word-item" style="background-color: rgb(255, 243, 224);">你</div><div class="word-item" style="background-color: rgb(224, 242, 241);">人</div><div class="word-item" style="background-color: rgb(243, 229, 245);">叫</div><div class="word-item" style="background-color: rgb(224, 242, 241);">韩国人</div><div class="word-item" style="background-color: rgb(255, 249, 196);">不</div><div class="word-item" style="background-color: rgb(224, 242, 241);">什么</div><div class="word-item" style="background-color: rgb(255, 249, 196);">您</div><div class="word-item" style="background-color: rgb(224, 242, 241);">是</div><div class="word-item" style="background-color: rgb(243, 229, 245);">再见</div><div class="word-item" style="background-color: rgb(255, 243, 224);">国</div><div class="word-item" style="background-color: rgb(255, 249, 196);">谢谢！</div><div class="word-item" style="background-color: rgb(255, 249, 196);">好</div><div class="word-item" style="background-color: rgb(225, 245, 254);">你好!</div><div class="word-item" style="background-color: rgb(241, 248, 233);">拜拜</div><div class="word-item" style="background-color: rgb(224, 242, 241);">不客气。</div><div class="word-item" style="background-color: rgb(225, 245, 254);">下周见</div><div class="word-item" style="background-color: rgb(241, 248, 233);">对不起。</div></div>
+            </div>
+        </div>
+        <div class="success-overlay" id="finish-mask">완료를 축하합니다! ✨</div>
+    </div>
+</div>
+
+<div class="footer-btns">
+    <button class="btn-start" onclick="startGame()">🚀 开始练习</button>
+    <button class="btn-reset" onclick="resetGame()">🔄 重置排列</button>
+</div>
+
+<audio id="aud-bubble" src="bubble.mp3"></audio>
+<audio id="aud-error" src="error.mp3"></audio>
+<audio id="aud-win" src="win.mp3"></audio>
+
+<script>
+    vocabulary = [{"kr":"너,당신","cn":"你"},{"kr":"당신,(‘你’의 존칭어)","cn":"您"},{"kr":"①좋②안녕하다다","cn":"好"},{"kr":"안녕!","cn":"你好!"},{"kr":"안녕하세요.","cn":"您好!"},{"kr":"~라고 부르다","cn":"叫"},{"kr":"무엇, 무슨","cn":"什么"},{"kr":"이름","cn":"名字"},{"kr":"~이다","cn":"是"},{"kr":"어느","cn":"哪"},{"kr":"나라","cn":"国"},{"kr":"사람","cn":"人"},{"kr":"한국","cn":"韩国"},{"kr":"한국 사람","cn":"韩国人"},{"kr":"잘 가,또 만나","cn":"再见"},{"kr":"만나다","cn":"见"},{"kr":"bye-bye","cn":"拜拜"},{"kr":"다음 주에 만나요","cn":"下周见"},{"kr":"아니요","cn":"不"},{"kr":"사양하다","cn":"客气"},{"kr":"천만에요.","cn":"不客气"},{"kr":"고마워요.","cn":"谢谢！"},{"kr":"천만에요.","cn":"不客气。"},{"kr":"미안해요.","cn":"对不起。"},{"kr":"괜찮아요.","cn":"没关系。"}]; 
+    let score = 0, time = 0, timer = null, selectedItem = null, errors = [], isGaming = false;
+    const colors = ['#FFF9C4', '#F1F8E9', '#E1F5FE', '#F3E5F5', '#FFF3E0', '#E0F2F1'];
+
+    window.onload = () => {
+        const saved = localStorage.getItem('v3_review_data');
+        if (vocabulary.length === 0 && saved) vocabulary = JSON.parse(saved);
+        if (vocabulary.length > 0) renderPools();
+
+        document.body.addEventListener('touchstart', () => {
+            document.querySelectorAll('audio').forEach(a => { a.play(); a.pause(); });
+        }, { once: true });
+    };
+
+    function triggerFileInput() {
+        document.getElementById('excelFile').click();
+    }
+
+    // 关键修正：完善的导入逻辑
+    document.getElementById('excelFile').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            try {
+                const data = new Uint8Array(event.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                
+                // 读取第一个工作表
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                
+                // 转换为二维数组格式
+                const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                
+                // 过滤和格式化数据
+                const processedData = rows
+                    .filter(row => row.length >= 2 && row[0] && row[1]) // 确保至少有两列且不为空
+                    .map(row => ({
+                        kr: String(row[0]).trim(),
+                        cn: String(row[1]).trim()
+                    }));
+
+                if (processedData.length === 0) {
+                    throw new Error("表格内没有有效的数据，请检查第一列（韩文）和第二列（中文）");
+                }
+
+                vocabulary = processedData;
+                localStorage.setItem('v3_review_data', JSON.stringify(vocabulary));
+                renderPools();
+                alert(`成功导入 ${vocabulary.length} 组词汇！🎉`);
+            } catch (err) {
+                console.error(err);
+                alert("导入失败：" + err.message);
+            }
+        };
+        reader.readAsArrayBuffer(file);
+        // 清空选择器，防止同一文件无法再次导入
+        this.value = '';
+    });
+
+    function exportStaticHTML() {
+        if (vocabulary.length === 0) return alert("请先导入词汇！");
+        const dataStr = `vocabulary = ${JSON.stringify(vocabulary)};`;
+        const currentHTML = document.documentElement.outerHTML.replace("let vocabulary = [];", dataStr);
+        const blob = new Blob([currentHTML], { type: 'text/html' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = "韩语单词练习_内置版.html";
+        a.click();
+    }
+
+    function renderPools() {
+        const krPool = document.getElementById('kr-pool');
+        const cnPool = document.getElementById('cn-pool');
+        krPool.innerHTML = ''; cnPool.innerHTML = '';
+        const krList = [...vocabulary].sort(() => Math.random() - 0.5);
+        const cnList = [...vocabulary].sort(() => Math.random() - 0.5);
+        krList.forEach(v => krPool.appendChild(createCard(v.kr, 'kr')));
+        cnList.forEach(v => cnPool.appendChild(createCard(v.cn, 'cn')));
+    }
+
+    function createCard(text, type) {
+        const div = document.createElement('div');
+        div.className = 'word-item';
+        div.innerText = text;
+        div.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        div.onclick = () => handleCardClick(div, text, type);
+        return div;
+    }
+
+    function handleCardClick(el, text, type) {
+        if (!isGaming) return;
+        if (selectedItem && selectedItem.type === type) selectedItem.el.classList.remove('selected');
+        el.classList.add('selected');
+
+        if (!selectedItem) {
+            selectedItem = { el, text, type };
+        } else if (selectedItem.type !== type) {
+            const match = vocabulary.find(v => (v.kr === text && v.cn === selectedItem.text) || (v.cn === text && v.kr === selectedItem.text));
+            if (match) {
+                playSound('aud-bubble');
+                el.classList.add('correct'); selectedItem.el.classList.add('correct');
+                score += 10;
+                checkWin();
+            } else {
+                playSound('aud-error');
+                el.classList.add('wrong'); selectedItem.el.classList.add('wrong');
+                score = Math.max(0, score - 5);
+                errors.push(`${selectedItem.text} ⇎ ${text}`);
+                const cEl = el, pEl = selectedItem.el;
+                setTimeout(() => { cEl.classList.remove('wrong', 'selected'); pEl.classList.remove('wrong', 'selected'); }, 400);
+            }
+            selectedItem = null;
+            document.getElementById('score').innerText = score;
+        }
+    }
+
+    function startGame() {
+        if (vocabulary.length === 0) return alert("请先导入词汇！");
+        resetGame();
+        isGaming = true;
+        timer = setInterval(() => { time++; document.getElementById('time').innerText = time; }, 1000);
+    }
+
+    function resetGame() {
+        isGaming = false; clearInterval(timer);
+        score = 0; time = 0; errors = []; selectedItem = null;
+        document.getElementById('score').innerText = '0';
+        document.getElementById('time').innerText = '0';
+        document.getElementById('finish-mask').style.display = 'none';
+        renderPools();
+    }
+
+    function checkWin() {
+        if (document.querySelectorAll('.word-item:not(.correct)').length === 0) {
+            isGaming = false; clearInterval(timer);
+            document.getElementById('finish-mask').style.display = 'flex';
+            playSound('aud-win');
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            setTimeout(() => {
+                let msg = `🎉 复习完成！\n🏆 分数: ${score}\n⏱️ 用时: ${time}秒\n\n`;
+                if (errors.length > 0) msg += `❌ 待巩固词汇：\n` + [...new Set(errors)].join('\n');
+                alert(msg);
+            }, 1000);
+        }
+    }
+
+    function playSound(id) {
+        const s = document.getElementById(id);
+        s.currentTime = 0; s.play();
+    }
+
+    function showVocab() {
+        if (vocabulary.length === 0) return alert("词库是空的哦~");
+        alert("当前共计: " + vocabulary.length + " 组单词。");
+    }
+</script>
+
+</body></html>
